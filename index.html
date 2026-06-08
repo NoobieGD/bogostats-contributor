@@ -76,6 +76,11 @@
     .mini .k{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
     .mini .v{font-size:clamp(16px,1.6vw,24px);font-weight:800;letter-spacing:-.05em;line-height:1.1}
     .mini .s{color:var(--muted);font-size:12px;line-height:1.4}
+    .api-log{display:grid;gap:8px;max-height:180px;overflow:auto;padding:4px 2px 0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:var(--text)}
+    .api-line{padding:8px 10px;border:1px solid var(--line);background:rgba(255,255,255,.02);border-radius:12px;white-space:pre-wrap;word-break:break-word}
+    .api-line.out{border-color:rgba(125,211,252,.22)}
+    .api-line.in{border-color:rgba(76,165,112,.22)}
+    .api-line.err{border-color:rgba(234,124,88,.24)}
     .footer{color:var(--muted);font-size:12px;line-height:1.45;padding:0 2px 8px}
     @media (max-width:980px){.grid{grid-template-columns:1fr}.field-grid,.stats,.usage .bar,.viz-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media (max-width:640px){body{padding:10px}.field-grid,.stats,.usage .bar,.viz-grid{grid-template-columns:1fr}.top{flex-direction:column}.usage .bar{display:grid}.u-btn{width:100%}}
@@ -147,7 +152,7 @@
                 <button class="btn primary" id="startBtn" type="button">Start</button>
                 <button class="btn danger" id="stopBtn" type="button">Stop</button>
               </div>
-              <div class="help">Turning sending off keeps the compute local. Hidden display mode blacks out the page while running.</div>
+              <div class="help">Turning sending off keeps the compute local and stops websocket reporting. Hidden display mode blacks out the page while running.</div>
             </div>
           </div>
 
@@ -170,10 +175,15 @@
         <div class="stats" style="margin-top:12px;">
           <div class="mini"><div class="k">Shuffles / sec</div><div class="v" id="rateEl">0</div><div class="s">Current effective speed</div></div>
           <div class="mini"><div class="k">Session shuffles</div><div class="v" id="sessionEl">0</div><div class="s">Total generated this run</div></div>
-          <div class="mini"><div class="k">Sent</div><div class="v" id="sentEl">0</div><div class="s">Batches sent to the API</div></div>
-          <div class="mini"><div class="k">Credited</div><div class="v" id="creditedEl">0</div><div class="s">Acknowledged or counted locally</div></div>
+          <div class="mini"><div class="k">API shuffles / sec</div><div class="v" id="apiShufflesEl">0</div><div class="s">Last report only</div></div>
+          <div class="mini"><div class="k">Credited</div><div class="v" id="creditedEl">0</div><div class="s">Acknowledged by the server</div></div>
           <div class="mini"><div class="k">Usage</div><div class="v" id="usageEl">85%</div><div class="s">Active device profile</div></div>
           <div class="mini"><div class="k">State</div><div class="v" id="stateEl">Ready</div><div class="s" id="stateSubEl">Press Start to begin.</div></div>
+        </div>
+
+        <div class="viz-card" style="margin-top:12px;">
+          <div class="viz-head"><div class="viz-title">API output</div><div class="viz-meta" id="apiMeta">Idle</div></div>
+          <div class="api-log" id="apiLog"></div>
         </div>
 
         <div class="viz-grid" style="margin-top:12px;">
@@ -213,19 +223,23 @@
     serverWs: $('serverWs'), uuidInput: $('uuidInput'), loginCodeInput: $('loginCodeInput'), nicknameInput: $('nicknameInput'), modeSelect: $('modeSelect'), seedInput: $('seedInput'),
     sendToggle: $('sendToggle'), sendToggleLabel: $('sendToggleLabel'), hideDisplayBtn: $('hideDisplayBtn'), hideDisplayLabel: $('hideDisplayLabel'), startBtn: $('startBtn'), stopBtn: $('stopBtn'),
     bestSessionArray: $('bestSessionArray'), bestSecondArray: $('bestSecondArray'), bestSessionMeta: $('bestSessionMeta'), bestSecondMeta: $('bestSecondMeta'),
-    usageName: $('usageName'), usageDesc: $('usageDesc'), usageButtons: $('usageButtons'), rateEl: $('rateEl'), sessionEl: $('sessionEl'), sentEl: $('sentEl'), creditedEl: $('creditedEl'), usageEl: $('usageEl'), stateEl: $('stateEl'), stateSubEl: $('stateSubEl'),
-    hiddenRateEl: $('hiddenRateEl'), hiddenTotalEl: $('hiddenTotalEl'), restoreDisplayBtn: $('restoreDisplayBtn')
+    usageName: $('usageName'), usageDesc: $('usageDesc'), usageButtons: $('usageButtons'), rateEl: $('rateEl'), sessionEl: $('sessionEl'), apiShufflesEl: $('apiShufflesEl'), creditedEl: $('creditedEl'), usageEl: $('usageEl'), stateEl: $('stateEl'), stateSubEl: $('stateSubEl'),
+    hiddenRateEl: $('hiddenRateEl'), hiddenTotalEl: $('hiddenTotalEl'), restoreDisplayBtn: $('restoreDisplayBtn'),
+    apiMeta: $('apiMeta'), apiLog: $('apiLog')
   };
 
   const hardware = Math.max(1, navigator.hardwareConcurrency || 4);
   const usageProfiles = {
-    tiny: { label: 'Tiny', pct: 0.10, cpu: 0.10, gpu: 0.10, desc: 'Bare minimum background load.' },
-    low: { label: 'Low', pct: 0.25, cpu: 0.25, gpu: 0.25, desc: 'Light concurrency for quiet use.' },
-    medium: { label: 'Medium', pct: 0.50, cpu: 0.50, gpu: 0.50, desc: 'Balanced throughput and responsiveness.' },
-    high: { label: 'High', pct: 0.70, cpu: 0.70, gpu: 0.70, desc: 'Aggressive but still safer.' },
-    max: { label: 'Max', pct: 0.85, cpu: 0.85, gpu: 0.85, desc: 'Highest normal profile at 85%.' },
-    whole: { label: 'Whole Device', pct: 1.00, cpu: 1.00, gpu: 1.00, desc: 'True full-device mode.' }
+    tiny: { label: 'Tiny', pct: 0.10, desc: 'Bare minimum background load.' },
+    low: { label: 'Low', pct: 0.25, desc: 'Light concurrency for quiet use.' },
+    medium: { label: 'Medium', pct: 0.50, desc: 'Balanced throughput and responsiveness.' },
+    high: { label: 'High', pct: 0.70, desc: 'Aggressive but still safer.' },
+    max: { label: 'Max', pct: 0.85, desc: 'Highest normal profile at 85%.' },
+    whole: { label: 'Whole Device', pct: 1.00, desc: 'True full-device mode.' }
   };
+
+  const MASK64 = (1n << 64n) - 1n;
+  const PHI64 = 0x9e3779b97f4a7c15n;
 
   const state = {
     running: false,
@@ -233,72 +247,90 @@
     displayHidden: false,
     mode: 'cpu',
     usage: 'max',
-    total: 0,
-    sent: 0,
-    credited: 0,
-    rate: 0,
-    bestSession: { score: 0, arr: [] },
-    bestSecond: { score: 0, arr: [] },
-    currentSecond: null,
     ws: null,
-    wsConnected: false,
-    cpuWorkers: [],
-    workerBlobUrl: null,
-    gpu: null,
-    gpuBusy: false,
-    gpuUiTimer: 0,
-    uiTimer: 0,
-    sendTimer: 0,
+    wsConnectInFlight: false,
     wsReconnectTimer: 0,
     wsReconnectDelay: 1000,
-    wsConnectInFlight: false,
-    pendingSend: 0,
-    pendingBestScore: 0,
-    pendingBestArr: null,
-    uiTick: 0,
-    batchTarget: 25000,
-    gpuBurstLimit: 4,
+    sendTimer: 0,
+    reportTimer: 0,
+    workers: [],
+    workerBlobUrl: null,
+    jobSeed: null,
+    jobCount: 0n,
+    cursor: 0n,
+    chunkSize: 0n,
+    totalDone: 0,
+    lastReportedDone: 0,
+    best: null,
+    bestSecond: null,
+    bestSecondTick: 0,
     startedAt: performance.now(),
-    lastProgressAt: performance.now(),
+    uiTick: 0,
+    credited: 0,
+    sent: 0,
+    apiShuffles: 0,
+    lastReportDelta: 0,
+    rate: 0,
+    code: '',
+    uuid: '',
+    nickname: '',
+    gpu: null,
+    gpuLoopTimer: 0,
   };
 
-  function randSeed() { return (Math.floor(Math.random() * 0xffffffff) >>> 0); }
   function fmt(n) { return Number(n || 0).toLocaleString(); }
   function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+  function randSeed() { return String((Math.floor(Math.random() * 0xffffffff) >>> 0)); }
+  function nowMs() { return performance.now(); }
+  function b64ToHex() { return ''; }
 
-  function splitmix32(seed) {
-    let x = seed >>> 0;
-    return function() {
-      x = (x + 0x9e3779b9) >>> 0;
-      let z = x;
-      z = (z ^ (z >>> 16)) >>> 0;
-      z = Math.imul(z, 0x85ebca6b) >>> 0;
-      z = (z ^ (z >>> 13)) >>> 0;
-      z = Math.imul(z, 0xc2b2ae35) >>> 0;
-      return (z ^ (z >>> 16)) >>> 0;
-    };
+  function saveAuth() {
+    try {
+      localStorage.setItem('bogostats_uuid', el.uuidInput.value.trim());
+      localStorage.setItem('bogostats_nickname', el.nicknameInput.value.trim());
+      localStorage.setItem('bogostats_code', el.loginCodeInput.value.trim());
+      localStorage.setItem('bogostats_serverWs', el.serverWs.value.trim());
+    } catch {}
   }
 
-  function xoshiro128pp(seed) {
-    const sm = splitmix32(seed);
-    let s0 = sm(), s1 = sm(), s2 = sm(), s3 = sm();
-    if ((s0 | s1 | s2 | s3) === 0) s0 = 1;
-    const rotl = (x, k) => ((x << k) | (x >>> (32 - k))) >>> 0;
-    return function() {
-      const result = (rotl((s0 + s3) >>> 0, 7) + s0) >>> 0;
-      const t = (s1 << 9) >>> 0;
-      s2 ^= s0; s3 ^= s1; s1 ^= s2; s0 ^= s3;
-      s2 ^= t;
-      s3 = rotl(s3, 11);
-      return result >>> 0;
-    };
+  function loadAuth() {
+    try {
+      const savedUuid = localStorage.getItem('bogostats_uuid');
+      const savedNick = localStorage.getItem('bogostats_nickname');
+      const savedCode = localStorage.getItem('bogostats_code');
+      const savedWs = localStorage.getItem('bogostats_serverWs');
+      if (savedWs) el.serverWs.value = savedWs;
+      if (savedUuid) el.uuidInput.value = savedUuid;
+      if (savedNick) el.nicknameInput.value = savedNick;
+      if (savedCode !== null) el.loginCodeInput.value = savedCode;
+    } catch {}
   }
 
-  function fisherYates(arr, rand) {
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = rand() % (i + 1);
-      const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+  function ensureUuid() {
+    if (el.uuidInput.value.trim()) return;
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+    el.uuidInput.value = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
+  function logApi(kind, title, obj) {
+    if (!el.apiLog) return;
+    const line = document.createElement('div');
+    line.className = `api-line ${kind || ''}`.trim();
+    let body = '';
+    if (obj !== undefined) {
+      try {
+        body = typeof obj === 'string' ? obj : JSON.stringify(obj);
+      } catch {
+        body = String(obj);
+      }
     }
+    line.textContent = body ? `${title}\n${body}` : title;
+    el.apiLog.appendChild(line);
+    while (el.apiLog.children.length > 24) el.apiLog.removeChild(el.apiLog.firstChild);
+    el.apiLog.scrollTop = el.apiLog.scrollHeight;
+    if (el.apiMeta) el.apiMeta.textContent = title;
   }
 
   function setConn(kind, text) {
@@ -311,10 +343,18 @@
     el.stateSubEl.textContent = sub;
   }
 
+  function setUsage(usage) {
+    state.usage = usage;
+    [...el.usageButtons.querySelectorAll('button')].forEach(b => b.classList.toggle('active', b.dataset.usage === usage));
+    const p = usageProfiles[usage];
+    el.usageName.textContent = p.label;
+    el.usageDesc.textContent = p.desc;
+    el.usageEl.textContent = `${Math.round(p.pct * 100)}%`;
+  }
+
   function syncDisplayMode() {
     const active = state.running && state.displayHidden;
     document.body.classList.toggle('display-hidden', active);
-    document.body.classList.toggle('gpu-no-viz', state.running && state.mode === 'gpu');
     el.hideDisplayBtn.classList.toggle('on', state.displayHidden);
     el.hideDisplayBtn.setAttribute('aria-pressed', String(state.displayHidden));
     el.hideDisplayLabel.textContent = state.displayHidden ? 'Restore display & updates' : 'Hide display while computing';
@@ -324,10 +364,65 @@
     }
   }
 
-  function scoreArray(arr) {
-    let score = 0;
-    for (let i = 0; i < arr.length; i++) if (arr[i] === i + 1) score++;
-    return score;
+  function splitmix64(stateObj) {
+    stateObj.v = (stateObj.v + PHI64) & MASK64;
+    let z = stateObj.v;
+    z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & MASK64;
+    z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & MASK64;
+    return (z ^ (z >> 31n)) & MASK64;
+  }
+
+  function seedToState(seed64) {
+    const st = { v: seed64 & MASK64 };
+    const a = splitmix64(st);
+    const b = splitmix64(st);
+    const s = [
+      Number(a & 0xffffffffn) >>> 0,
+      Number((a >> 32n) & 0xffffffffn) >>> 0,
+      Number(b & 0xffffffffn) >>> 0,
+      Number((b >> 32n) & 0xffffffffn) >>> 0
+    ];
+    if ((s[0] | s[1] | s[2] | s[3]) === 0) s[0] = 1;
+    return s;
+  }
+
+  function rotl32(x, k) {
+    return ((x << k) | (x >>> (32 - k))) >>> 0;
+  }
+
+  function nextXoshiro(s) {
+    const result = (rotl32((s[0] + s[3]) >>> 0, 7) + s[0]) >>> 0;
+    const t = (s[1] << 9) >>> 0;
+    s[2] ^= s[0];
+    s[3] ^= s[1];
+    s[1] ^= s[2];
+    s[0] ^= s[3];
+    s[2] ^= t;
+    s[3] = rotl32(s[3], 11);
+    return result >>> 0;
+  }
+
+  function xint(s, max) {
+    const thr = (0x100000000 % max) >>> 0;
+    while (true) {
+      const x = nextXoshiro(s);
+      if (x >= thr) return x % max;
+    }
+  }
+
+  function oneShuffle(seed64, index) {
+    const shuffleSeed = (seed64 + (BigInt(index) * PHI64)) & MASK64;
+    const s = seedToState(shuffleSeed);
+    const a = Array.from({ length: 25 }, (_, i) => i + 1);
+    for (let i = 24; i > 0; i--) {
+      const j = xint(s, i + 1);
+      const tmp = a[i];
+      a[i] = a[j];
+      a[j] = tmp;
+    }
+    let correct = 0;
+    for (let i = 0; i < 25; i++) if (a[i] === i + 1) correct++;
+    return { correct, arr: a };
   }
 
   function renderArray(container, arr) {
@@ -348,309 +443,324 @@
       container.appendChild(bar);
     }
   }
-  function syncBestSecondWindow(now = performance.now()) {
-    const currentSecond = Math.floor((now - state.startedAt) / 1000);
-    if (state.currentSecond !== currentSecond) {
-      state.currentSecond = currentSecond;
-      state.bestSecond = { score: 0, arr: [] };
-      return true;
-    }
-    return false;
-  }
-
-  function updateBestVisuals(score, arr) {
-    if (state.mode === 'gpu' || !Array.isArray(arr) || !arr.length) return false;
-    syncBestSecondWindow();
-    let changed = false;
-    if (score >= state.bestSession.score) {
-      state.bestSession = { score, arr: arr.slice() };
-      changed = true;
-    }
-    if (score >= state.bestSecond.score) {
-      state.bestSecond = { score, arr: arr.slice() };
-      changed = true;
-    }
-    if (changed) refreshBestPanels();
-    return changed;
-  }
 
   function refreshBestPanels() {
-    if (state.mode === 'gpu') return;
-    el.bestSessionMeta.textContent = `Score ${state.bestSession.score}`;
-    el.bestSecondMeta.textContent = `Score ${state.bestSecond.score}`;
-    renderArray(el.bestSessionArray, state.bestSession.arr);
-    renderArray(el.bestSecondArray, state.bestSecond.arr);
+    if (!state.best) return;
+    el.bestSessionMeta.textContent = `Score ${state.best.correct}`;
+    el.bestSecondMeta.textContent = state.bestSecond ? `Score ${state.bestSecond.correct}` : 'Score 0';
+    renderArray(el.bestSessionArray, state.best.arr);
+    renderArray(el.bestSecondArray, state.bestSecond ? state.bestSecond.arr : []);
   }
+
+  function updateBestFromChunk(best, nowTick) {
+    if (!best || !Array.isArray(best.arr)) return;
+    const candidate = { correct: best.correct, arr: best.arr.slice(), index: BigInt(best.index) };
+    if (!state.best || candidate.correct > state.best.correct) {
+      state.best = candidate;
+      refreshBestPanels();
+    }
+    if (!state.bestSecond || state.bestSecondTick !== nowTick || candidate.correct >= state.bestSecond.correct) {
+      state.bestSecond = candidate;
+      state.bestSecondTick = nowTick;
+      refreshBestPanels();
+    }
+  }
+
   function updateUI(force = false) {
-    const now = performance.now();
-    const secondChanged = syncBestSecondWindow(now);
-    if (!force && now - state.uiTick < (state.displayHidden ? 250 : 100) && !secondChanged) return;
+    const now = nowMs();
+    if (!force && now - state.uiTick < (state.displayHidden ? 250 : 100)) return;
     state.uiTick = now;
     const sec = Math.max(0.001, (now - state.startedAt) / 1000);
-    state.rate = state.total / sec;
-    document.body.classList.toggle('gpu-no-viz', state.running && state.mode === 'gpu');
+    state.rate = state.totalDone / sec;
+
     if (state.running && state.displayHidden) {
       document.body.classList.add('display-hidden');
       el.hiddenRateEl.textContent = fmt(Math.round(state.rate));
-      el.hiddenTotalEl.textContent = fmt(state.total);
+      el.hiddenTotalEl.textContent = fmt(state.totalDone);
       return;
     }
+
     document.body.classList.remove('display-hidden');
     el.rateEl.textContent = fmt(Math.round(state.rate));
-    el.sessionEl.textContent = fmt(state.total);
-    el.sentEl.textContent = fmt(state.sent);
+    el.sessionEl.textContent = fmt(state.totalDone);
+    el.apiShufflesEl.textContent = fmt(state.apiShuffles);
     el.creditedEl.textContent = fmt(state.credited);
     el.usageEl.textContent = `${Math.round(usageProfiles[state.usage].pct * 100)}%`;
     el.lastUpdated.textContent = new Date().toLocaleTimeString();
     el.gpuText.textContent = ('gpu' in navigator) ? 'WebGPU available' : 'not available';
     el.seedText.textContent = el.seedInput.value;
-    if (state.mode !== 'gpu') refreshBestPanels();
     if (state.running) {
       const elapsed = Math.max(1, Math.round((now - state.startedAt) / 1000));
       setState('Running', `${fmt(state.rate)} shuffles/sec • ${elapsed}s elapsed`);
     }
   }
 
-  function cleanupCpu() {
-    for (const w of state.cpuWorkers) {
+  function cleanupWorkers() {
+    for (const w of state.workers) {
       try { w.terminate(); } catch {}
     }
-    state.cpuWorkers = [];
+    state.workers = [];
     if (state.workerBlobUrl) {
       try { URL.revokeObjectURL(state.workerBlobUrl); } catch {}
       state.workerBlobUrl = null;
     }
   }
 
-  function cleanupGpu() {
-    if (state.gpuUiTimer) {
-      clearInterval(state.gpuUiTimer);
-      state.gpuUiTimer = 0;
-    }
-    state.gpu = null;
-    state.gpuBusy = false;
-  }
-
-  function scheduleWsReconnect() {
-    if (!state.running || !state.sendEnabled) return;
-    if (state.wsReconnectTimer) return;
-    const delay = Math.max(250, Math.min(5000, state.wsReconnectDelay | 0));
-    state.wsReconnectTimer = setTimeout(() => {
-      state.wsReconnectTimer = 0;
-      if (!state.running || !state.sendEnabled) return;
-      connectWs();
-      state.wsReconnectDelay = Math.min(5000, (state.wsReconnectDelay || 1000) * 2);
-    }, delay);
-  }
-
-  function cleanupAll() {
-    cleanupCpu();
-    cleanupGpu();
-    if (state.sendTimer) {
-      clearInterval(state.sendTimer);
-      state.sendTimer = 0;
-    }
+  function cleanupWs() {
+    if (state.wsConnectInFlight) state.wsConnectInFlight = false;
     if (state.wsReconnectTimer) {
       clearTimeout(state.wsReconnectTimer);
       state.wsReconnectTimer = 0;
     }
-    state.wsConnectInFlight = false;
     state.wsReconnectDelay = 1000;
     if (state.ws) {
       try {
-        if (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CLOSING) {
-          state.ws.close();
-        }
+        if (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING) state.ws.close();
       } catch {}
       state.ws = null;
     }
   }
 
-  function flushPendingSend() {
-    if (!state.sendEnabled) return;
-    const delta = state.pendingSend | 0;
-    if (!delta) return;
-
-    if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
-      scheduleWsReconnect();
-      return;
+  function stopReportTimer() {
+    if (state.reportTimer) {
+      clearInterval(state.reportTimer);
+      state.reportTimer = 0;
     }
+  }
 
-    const bestScore = state.pendingBestScore | 0;
-    const bestArr = Array.isArray(state.pendingBestArr) ? state.pendingBestArr.slice() : null;
+  function stopAll() {
+    state.running = false;
+    stopReportTimer();
+    cleanupWorkers();
+    cleanupGpu();
+    cleanupWs();
+    syncDisplayMode();
+  }
 
-    state.pendingSend = 0;
-    state.pendingBestScore = 0;
-    state.pendingBestArr = null;
+  function scheduleWsReconnect() {
+    if (!state.running || !state.sendEnabled) return;
+    if (state.wsReconnectTimer) return;
+    const delay = clamp(state.wsReconnectDelay | 0, 250, 5000);
+    state.wsReconnectTimer = setTimeout(() => {
+      state.wsReconnectTimer = 0;
+      state.wsReconnectDelay = Math.min(5000, Math.max(1000, state.wsReconnectDelay * 2));
+      if (state.running && state.sendEnabled) connectWs();
+    }, delay);
+  }
 
+  function sendWs(payload) {
+    if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return false;
     try {
-      state.ws.send(JSON.stringify({
-        type: 'shuffles',
-        uuid: el.uuidInput.value.trim(),
-        loginCode: el.loginCodeInput.value.trim(),
-        nickname: el.nicknameInput.value.trim(),
-        count: delta,
-        bestScore,
-        score: bestScore,
-        seed: Number(el.seedInput.value) >>> 0,
-        mode: state.mode,
-        api: state.mode === 'gpu' ? 'webgpu' : 'cpu',
-        bestArr
-      }));
-      state.sent += delta;
-      state.credited += delta;
+      state.ws.send(JSON.stringify(payload));
+      return true;
     } catch {
-      state.pendingSend += delta;
-      if (bestScore >= state.pendingBestScore) {
-        state.pendingBestScore = bestScore;
-        state.pendingBestArr = bestArr;
-      }
+      return false;
+    }
+  }
+
+  function reportResult() {
+    if (!state.running || !state.sendEnabled || !state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+    if (!state.jobSeed || !state.best) return;
+    if (state.totalDone <= state.lastReportedDone) return;
+    const delta = state.totalDone - state.lastReportedDone;
+    const payload = {
+      type: 'result',
+      seed: state.jobSeed.toString(),
+      total_done: state.totalDone,
+      best_correct: state.best.correct,
+      best_arr: state.best.arr,
+      best_index: Number(state.best.index)
+    };
+    if (sendWs(payload)) {
+      state.lastReportedDone = state.totalDone;
+      state.lastReportDelta = delta;
+      state.apiShuffles = delta;
+      state.sent += delta;
+      logApi('out', 'sent result', payload);
+    } else {
       scheduleWsReconnect();
     }
   }
 
-  function sendBatch(delta, bestScore = 0, bestArr = null) {
-    state.total += delta;
-    if (state.mode !== 'gpu' && bestArr && bestArr.length) updateBestVisuals(bestScore, bestArr);
-    if (state.sendEnabled) {
-      state.pendingSend += delta;
-      if (bestScore >= state.pendingBestScore) {
-        state.pendingBestScore = bestScore;
-        state.pendingBestArr = Array.isArray(bestArr) ? bestArr.slice() : null;
-      }
-    }
-    if (state.mode !== 'gpu') updateUI();
+  function dispatchWork(worker) {
+    if (!state.running || !state.jobSeed || state.cursor >= state.jobCount) return false;
+    const start = state.cursor;
+    const end = state.cursor + state.chunkSize > state.jobCount ? state.jobCount : state.cursor + state.chunkSize;
+    state.cursor = end;
+    worker.postMessage({
+      type: 'work',
+      seed: state.jobSeed.toString(),
+      start: start.toString(),
+      end: end.toString()
+    });
+    return true;
   }
 
-  function cpuWorkerSource() {
+  function workerSource() {
     return `
-      function splitmix32(seed){
-        let x = seed >>> 0;
-        return function(){
-          x = (x + 0x9e3779b9) >>> 0;
-          let z = x;
-          z = (z ^ (z >>> 16)) >>> 0;
-          z = Math.imul(z, 0x85ebca6b) >>> 0;
-          z = (z ^ (z >>> 13)) >>> 0;
-          z = Math.imul(z, 0xc2b2ae35) >>> 0;
-          return (z ^ (z >>> 16)) >>> 0;
-        };
+      const MASK64 = (1n << 64n) - 1n;
+      const PHI64 = 0x9e3779b97f4a7c15n;
+      function splitmix64(state) {
+        state.v = (state.v + PHI64) & MASK64;
+        let z = state.v;
+        z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & MASK64;
+        z = ((z ^ (z >> 27n)) * 0x94d049bb133111ebn) & MASK64;
+        return (z ^ (z >> 31n)) & MASK64;
       }
-      function xoshiro128pp(seed) {
-        const sm = splitmix32(seed);
-        let s0 = sm(), s1 = sm(), s2 = sm(), s3 = sm();
-        if ((s0 | s1 | s2 | s3) === 0) s0 = 1;
-        const rotl = (x, k) => ((x << k) | (x >>> (32 - k))) >>> 0;
-        return function() {
-          const result = (rotl((s0 + s3) >>> 0, 7) + s0) >>> 0;
-          const t = (s1 << 9) >>> 0;
-          s2 ^= s0; s3 ^= s1; s1 ^= s2; s0 ^= s3;
-          s2 ^= t;
-          s3 = rotl(s3, 11);
-          return result >>> 0;
-        };
+      function seedToState(seed64) {
+        const st = { v: seed64 & MASK64 };
+        const a = splitmix64(st);
+        const b = splitmix64(st);
+        const s = [
+          Number(a & 0xffffffffn) >>> 0,
+          Number((a >> 32n) & 0xffffffffn) >>> 0,
+          Number(b & 0xffffffffn) >>> 0,
+          Number((b >> 32n) & 0xffffffffn) >>> 0
+        ];
+        if ((s[0] | s[1] | s[2] | s[3]) === 0) s[0] = 1;
+        return s;
       }
-      function shuffle25(arr, rand) {
-        for (let i = arr.length - 1; i > 0; i--) {
-          const j = rand() % (i + 1);
-          const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+      function rotl32(x, k) {
+        return ((x << k) | (x >>> (32 - k))) >>> 0;
+      }
+      function nextXoshiro(s) {
+        const result = (rotl32((s[0] + s[3]) >>> 0, 7) + s[0]) >>> 0;
+        const t = (s[1] << 9) >>> 0;
+        s[2] ^= s[0];
+        s[3] ^= s[1];
+        s[1] ^= s[2];
+        s[0] ^= s[3];
+        s[2] ^= t;
+        s[3] = rotl32(s[3], 11);
+        return result >>> 0;
+      }
+      function xint(s, max) {
+        const thr = (0x100000000 % max) >>> 0;
+        while (true) {
+          const x = nextXoshiro(s);
+          if (x >= thr) return x % max;
         }
       }
-      function scoreArray(arr) {
-        let score = 0;
-        for (let i = 0; i < arr.length; i++) if (arr[i] === i + 1) score++;
-        return score;
+      function oneShuffle(seed64, index) {
+        const shuffleSeed = (seed64 + (BigInt(index) * PHI64)) & MASK64;
+        const s = seedToState(shuffleSeed);
+        const a = new Array(25);
+        for (let i = 0; i < 25; i++) a[i] = i + 1;
+        for (let i = 24; i > 0; i--) {
+          const j = xint(s, i + 1);
+          const tmp = a[i];
+          a[i] = a[j];
+          a[j] = tmp;
+        }
+        let correct = 0;
+        for (let i = 0; i < 25; i++) if (a[i] === i + 1) correct++;
+        return { correct, arr: a };
       }
-      let running = false;
-      let seed = 1;
-      let batchChunk = 512;
-      let sliceMs = 10;
       onmessage = (e) => {
         const msg = e.data || {};
-        if (msg.type === 'start') {
-          running = true;
-          seed = (msg.seed >>> 0) || 1;
-          batchChunk = Math.max(64, msg.batchChunk | 0);
-          sliceMs = Math.max(4, msg.sliceMs | 0);
-          loop();
-        } else if (msg.type === 'stop') {
-          running = false;
-        }
-      };
-      function loop() {
-        if (!running) return;
-        const base = new Uint32Array(25);
-        for (let i = 0; i < 25; i++) base[i] = i + 1;
-        const rand = xoshiro128pp(seed ^ ((Math.random() * 0xffffffff) >>> 0));
-        const deadline = performance.now() + sliceMs;
-        let did = 0;
-        let bestScore = -1;
+        if (msg.type !== 'work') return;
+        const seed = BigInt(msg.seed);
+        const start = BigInt(msg.start);
+        const end = BigInt(msg.end);
+        let bestCorrect = -1;
         let bestArr = null;
-        while (running && performance.now() < deadline && did < batchChunk) {
-          const arr = base.slice();
-          shuffle25(arr, rand);
-          const score = scoreArray(arr);
-          if (score > bestScore) {
-            bestScore = score;
-            bestArr = Array.from(arr);
+        let bestIndex = start;
+        let done = 0;
+        for (let i = start; i < end; i++) {
+          const r = oneShuffle(seed, i);
+          if (r.correct > bestCorrect) {
+            bestCorrect = r.correct;
+            bestArr = r.arr;
+            bestIndex = i;
           }
-          did++;
+          done++;
         }
-        postMessage({ type: 'progress', delta: did, bestScore: bestScore < 0 ? 0 : bestScore, bestArr });
-        setTimeout(loop, 0);
-      }
+        postMessage({
+          type: 'chunk',
+          done,
+          bestCorrect,
+          bestArr,
+          bestIndex: bestIndex.toString()
+        });
+      };
     `;
   }
 
-  function createCpuWorkers(count) {
-    cleanupCpu();
-    const blob = new Blob([cpuWorkerSource()], { type: 'application/javascript' });
+  function buildWorkers() {
+    cleanupWorkers();
+    const blob = new Blob([workerSource()], { type: 'application/javascript' });
     const url = URL.createObjectURL(blob);
     state.workerBlobUrl = url;
-    for (let i = 0; i < count; i++) {
+    const profile = usageProfiles[state.usage];
+    const count = Math.max(1, Math.min(64, Math.round(hardware * profile.pct)));
+    const workers = count;
+    for (let i = 0; i < workers; i++) {
       const w = new Worker(url);
-      w.onmessage = e => {
+      w.onmessage = (e) => {
         const msg = e.data || {};
-        if (msg.type === 'progress') sendBatch(msg.delta || 0, msg.bestScore || 0, msg.bestArr || null);
+        if (msg.type !== 'chunk') return;
+        state.totalDone += Number(msg.done || 0);
+        updateBestFromChunk({
+          correct: Number(msg.bestCorrect || 0),
+          arr: msg.bestArr || [],
+          index: msg.bestIndex || '0'
+        }, Math.floor((nowMs() - state.startedAt) / 1000));
+        if (state.running && state.jobSeed && state.cursor < state.jobCount) {
+          dispatchWork(w);
+        }
+        updateUI(false);
       };
-      state.cpuWorkers.push(w);
+      state.workers.push(w);
     }
   }
 
-  function cpuStart() {
-    const profile = usageProfiles[state.usage];
-    const workers = Math.max(1, Math.min(384, Math.round(hardware * profile.cpu)));
-    const batchChunk = Math.max(128, Math.round(4096 * profile.cpu * Math.max(1, workers / 2)));
-    const sliceMs = profile.pct >= 0.85 ? 12 : 8;
-    createCpuWorkers(workers);
-    const seed = Number(el.seedInput.value) >>> 0;
-    state.cpuWorkers.forEach((w, idx) => w.postMessage({ type: 'start', seed: (seed + idx * 0x9e3779b9) >>> 0, batchChunk, sliceMs }));
-    setConn('ok', `CPU running (${workers} workers)`);
-    setState('CPU active', `${workers} workers • ${Math.round(profile.pct * 100)}% profile`);
+  function startComputation() {
+    if (!state.jobSeed || state.jobCount <= 0n) return;
+    if (!state.workers.length) buildWorkers();
+    state.cursor = 0n;
+    state.totalDone = 0;
+    state.lastReportedDone = 0;
+    state.best = null;
+    state.bestSecond = null;
+    state.bestSecondTick = 0;
+    state.startedAt = nowMs();
+    state.sent = 0;
+    state.credited = 0;
+    for (const w of state.workers) dispatchWork(w);
   }
 
-  
-async function initGpu() {
+
+  function cleanupGpu() {
+    if (state.gpuLoopTimer) {
+      clearTimeout(state.gpuLoopTimer);
+      state.gpuLoopTimer = 0;
+    }
+    state.gpu = null;
+  }
+
+  async function initGpu() {
     if (!('gpu' in navigator)) return null;
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) return null;
     const device = await adapter.requestDevice();
     const wgSize = Math.min(256, device.limits.maxComputeInvocationsPerWorkgroup || 256);
     const profile = usageProfiles[state.usage];
-    const laneCount = Math.min(65536, Math.max(8192, Math.floor(wgSize * 256 * profile.gpu)));
+    const laneCount = Math.min(65536, Math.max(8192, Math.floor(wgSize * 256 * profile.pct)));
+    const shufflesPerLane = Math.max(8, Math.min(64, Math.round(32 * profile.pct)));
 
     const states = new Uint32Array(laneCount * 4);
-    const sm = splitmix32((Number(el.seedInput.value) >>> 0) || 1);
+    const baseSeed = (BigInt(Number(el.seedInput.value) >>> 0) || 1n) & MASK64;
     for (let lane = 0; lane < laneCount; lane++) {
       const sb = lane * 4;
-      states[sb + 0] = sm();
-      states[sb + 1] = sm();
-      states[sb + 2] = sm();
-      states[sb + 3] = sm();
+      const s = seedToState((baseSeed + (BigInt(lane) * PHI64)) & MASK64);
+      states[sb + 0] = s[0];
+      states[sb + 1] = s[1];
+      states[sb + 2] = s[2];
+      states[sb + 3] = s[3];
     }
 
     const stateBuffer = device.createBuffer({
-      size: laneCount * 4 * 4,
+      size: states.byteLength,
       usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
     });
     const paramsBuffer = device.createBuffer({
@@ -660,17 +770,32 @@ async function initGpu() {
     device.queue.writeBuffer(stateBuffer, 0, states);
 
     const shader = `
-      struct Params { laneCount: u32, shufflesPerLane: u32, _pad0: u32, _pad1: u32, };
+      struct Params { laneCount: u32, shufflesPerLane: u32, _pad0: u32, _pad1: u32; };
       @group(0) @binding(0) var<storage, read_write> states: array<u32>;
       @group(0) @binding(1) var<uniform> params: Params;
       fn rotl(x: u32, k: u32) -> u32 { return (x << k) | (x >> (32u - k)); }
       fn next_xoshiro(s0: ptr<function, u32>, s1: ptr<function, u32>, s2: ptr<function, u32>, s3: ptr<function, u32>) -> u32 {
         let result = rotl((*s0 + *s3), 7u) + *s0;
         let t = *s1 << 9u;
-        var a = *s0; var b = *s1; var c = *s2; var d = *s3;
-        c = c ^ a; d = d ^ b; b = b ^ c; a = a ^ d; c = c ^ t; d = rotl(d, 11u);
+        var a = *s0;
+        var b = *s1;
+        var c = *s2;
+        var d = *s3;
+        c = c ^ a;
+        d = d ^ b;
+        b = b ^ c;
+        a = a ^ d;
+        c = c ^ t;
+        d = rotl(d, 11u);
         *s0 = a; *s1 = b; *s2 = c; *s3 = d;
         return result;
+      }
+      fn xint(s0: ptr<function, u32>, s1: ptr<function, u32>, s2: ptr<function, u32>, s3: ptr<function, u32>, max: u32) -> u32 {
+        let thr = (0x100000000u % max);
+        loop {
+          let x = next_xoshiro(s0, s1, s2, s3);
+          if (x >= thr) { return x % max; }
+        }
       }
       @compute @workgroup_size(${wgSize})
       fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -685,14 +810,11 @@ async function initGpu() {
         loop {
           if (shuffleIndex >= params.shufflesPerLane) { break; }
           var working: array<u32, 25>;
-          for (var k: u32 = 0u; k < 25u; k = k + 1u) {
-            working[k] = k + 1u;
-          }
+          for (var k: u32 = 0u; k < 25u; k = k + 1u) { working[k] = k + 1u; }
           var i: u32 = 24u;
           loop {
             if (i == 0u) { break; }
-            let r = next_xoshiro(&s0, &s1, &s2, &s3);
-            let j = r % (i + 1u);
+            let j = xint(&s0, &s1, &s2, &s3, i + 1u);
             let tmp = working[i];
             working[i] = working[j];
             working[j] = tmp;
@@ -723,47 +845,44 @@ async function initGpu() {
       device,
       laneCount,
       wgSize,
+      shufflesPerLane,
       stateBuffer,
       paramsBuffer,
       pipeline,
       bindGroup,
       workgroupCount: Math.ceil(laneCount / wgSize),
-      shufflesPerLane: 8,
       pendingDelta: 0,
       lastFlush: performance.now(),
-      lastUiUpdate: performance.now(),
       flushInterval: 250,
     };
-    const lanes = laneCount;
-    setConn('ok', `GPU running (${lanes} lanes)`);
-    setState('GPU active', `${lanes} lanes • ${Math.round(profile.pct * 100)}% profile`);
+    setConn('ok', `GPU running (${laneCount} lanes)`);
+    setState('GPU active', `${laneCount} lanes • ${Math.round(profile.pct * 100)}% profile`);
     return state.gpu;
   }
 
   async function gpuLoop() {
-    if (!state.gpu || !state.running) return;
+    if (!state.gpu || !state.running || state.mode !== 'gpu') return;
     const profile = usageProfiles[state.usage];
-    const batchTarget = Math.max(1, Math.round(25000 * profile.gpu));
-    const shufflesPerLane = Math.max(16, Math.min(512, Math.ceil(batchTarget / Math.max(1, state.gpu.laneCount / 8))));
-    state.gpu.shufflesPerLane = shufflesPerLane;
-    const totalPerDispatch = state.gpu.laneCount * shufflesPerLane;
-    const params = new Uint32Array([state.gpu.laneCount, shufflesPerLane, 0, 0]);
-    if (state.gpuUiTimer) clearInterval(state.gpuUiTimer);
-    state.gpuUiTimer = setInterval(() => {
-      if (!state.running || state.mode !== 'gpu' || !state.gpu) return;
-      updateUI(false);
-    }, 200);
+    const totalPerDispatch = state.gpu.laneCount * state.gpu.shufflesPerLane;
+    const params = new Uint32Array([state.gpu.laneCount, state.gpu.shufflesPerLane, 0, 0]);
 
     const flush = () => {
       if (!state.gpu || !state.running || state.mode !== 'gpu') return;
       if (state.gpu.pendingDelta > 0) {
         const delta = state.gpu.pendingDelta;
         state.gpu.pendingDelta = 0;
-        state.gpu.lastFlush = performance.now();
-        state.total += delta;
-        if (state.sendEnabled) {
-          state.pendingSend += delta;
+        state.totalDone += delta;
+        if (state.jobSeed !== null && state.totalDone > 0) {
+          const sampleIndex = BigInt(state.totalDone - 1);
+          const sample = oneShuffle(state.jobSeed, sampleIndex);
+          state.best = { correct: sample.correct, arr: sample.arr.slice(), index: sampleIndex };
+          if (!state.bestSecond || state.bestSecondTick !== Math.floor((nowMs() - state.startedAt) / 1000)) {
+            state.bestSecond = { correct: sample.correct, arr: sample.arr.slice(), index: sampleIndex };
+            state.bestSecondTick = Math.floor((nowMs() - state.startedAt) / 1000);
+          }
+          refreshBestPanels();
         }
+        if (state.sendEnabled) state.pendingSend += delta;
         updateUI(false);
       }
     };
@@ -780,31 +899,28 @@ async function initGpu() {
       state.gpu.device.queue.submit([encoder.finish()]);
       state.gpu.pendingDelta += totalPerDispatch;
       const now = performance.now();
-      if (now - state.gpu.lastFlush >= state.gpu.flushInterval) flush();
-      setTimeout(pump, 0);
+      if (now - state.gpu.lastFlush >= state.gpu.flushInterval) {
+        state.gpu.lastFlush = now;
+        flush();
+      }
+      state.gpuLoopTimer = setTimeout(pump, 0);
     };
 
     pump();
   }
 
+
   function connectWs() {
     if (!state.sendEnabled || !state.running) return;
     const url = el.serverWs.value.trim();
     if (!url) return;
-
     if (state.wsConnectInFlight) return;
-    if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
-      return;
-    }
+    if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) return;
 
     state.wsConnectInFlight = true;
     try {
       if (state.ws) {
-        try {
-          if (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CLOSING) {
-            state.ws.close();
-          }
-        } catch {}
+        try { if (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CLOSING) state.ws.close(); } catch {}
       }
       const ws = new WebSocket(url);
       state.ws = ws;
@@ -812,16 +928,75 @@ async function initGpu() {
 
       ws.onopen = () => {
         state.wsConnectInFlight = false;
-        state.wsConnected = true;
         state.wsReconnectDelay = 1000;
         setConn('ok', 'Connected');
-        setState('Running', 'Connected to swapjs.dev');
-        flushPendingSend();
+        const payload = {
+          type: 'hello',
+          v: 5,
+          uuid: el.uuidInput.value.trim(),
+          nickname: el.nicknameInput.value.trim(),
+          code: el.loginCodeInput.value.trim()
+        };
+        sendWs(payload);
+        logApi('out', 'sent hello', payload);
+      };
+
+      ws.onmessage = (ev) => {
+        let msg = null;
+        try {
+          msg = JSON.parse(ev.data);
+        } catch {
+          logApi('err', 'received non-JSON message', String(ev.data));
+          return;
+        }
+        logApi('in', `received ${msg.type || 'message'}`, msg);
+
+        if (msg.type === 'welcome') {
+          if (typeof msg.code === 'string' && msg.code) {
+            el.loginCodeInput.value = msg.code;
+            saveAuth();
+          }
+          state.credited = Number(msg.lifetime_shuffles || state.credited || 0);
+        } else if (msg.type === 'job') {
+          state.jobSeed = BigInt(msg.seed);
+          state.jobCount = BigInt(msg.count);
+          state.cursor = 0n;
+          state.totalDone = 0;
+          state.lastReportedDone = 0;
+          state.best = null;
+          state.bestSecond = null;
+          state.bestSecondTick = 0;
+          state.startedAt = nowMs();
+          state.sent = 0;
+          state.credited = 0;
+          if (state.running) {
+            cleanupWorkers();
+            cleanupGpu();
+            if (state.mode === 'gpu') {
+              initGpu().then(gpu => {
+                if (gpu && state.running && state.mode === 'gpu') gpuLoop();
+              });
+            } else {
+              buildWorkers();
+              startComputation();
+            }
+          }
+        } else if (msg.type === 'credited') {
+          state.credited = Number(msg.lifetime_shuffles ?? state.credited);
+          state.apiShuffles = Number(msg.credit ?? state.lastReportDelta ?? state.apiShuffles);
+        } else if (msg.type === 'rejected') {
+          setConn('bad', `Rejected: ${msg.reason || 'unknown'}`);
+        } else if (msg.type === 'client_outdated') {
+          setConn('bad', 'Client outdated');
+        } else if (msg.type === 'banned') {
+          setConn('bad', 'Banned');
+        } else if (msg.type === 'contributions_closed') {
+          setConn('bad', 'Contributions closed');
+        }
       };
 
       ws.onclose = () => {
         state.wsConnectInFlight = false;
-        state.wsConnected = false;
         if (state.ws === ws) state.ws = null;
         setConn('warn', 'Disconnected');
         scheduleWsReconnect();
@@ -829,121 +1004,73 @@ async function initGpu() {
 
       ws.onerror = () => {
         state.wsConnectInFlight = false;
-        state.wsConnected = false;
         setConn('bad', 'Websocket error');
         scheduleWsReconnect();
       };
-
-      ws.onmessage = () => {
-        state.credited = Math.max(state.credited, state.sent);
-        if (state.mode !== 'gpu') updateUI(true);
-      };
     } catch {
       state.wsConnectInFlight = false;
-      state.wsConnected = false;
       setConn('bad', 'Websocket failed');
       scheduleWsReconnect();
     }
   }
 
-  async function start() {
-    const serverWs = el.serverWs.value.trim();
-    const uuid = el.uuidInput.value.trim();
-    const loginCode = el.loginCodeInput.value.trim();
-    const nickname = el.nicknameInput.value.trim();
-    if (state.sendEnabled) {
-      if (!serverWs || !uuid || !loginCode || !nickname) {
-        alert('Enter the required swapjs.dev credentials first: server websocket, UUID, login code, and nickname.');
-        return;
-      }
-      try { new URL(serverWs); } catch {
-        alert('The server websocket must be a valid URL.');
-        return;
-      }
+  function start() {
+    ensureUuid();
+    state.uuid = el.uuidInput.value.trim();
+    state.nickname = el.nicknameInput.value.trim();
+    state.code = el.loginCodeInput.value.trim();
+    if (!state.uuid || !state.nickname) {
+      alert('Enter UUID and nickname first.');
+      return;
     }
+    saveAuth();
+
     if (state.usage === 'whole') {
       const ok = confirm('Whole Device uses 100% of the available resources and may make the browser or computer temporarily unresponsive. Continue?');
       if (!ok) return;
     }
-    cleanupAll();
+
+    stopAll();
     state.running = true;
-    state.total = 0; state.sent = 0; state.credited = 0; state.startedAt = performance.now();
-    state.rate = 0;
-    state.currentSecond = Math.floor((performance.now() - state.startedAt) / 1000);
-    state.wsReconnectDelay = 1000;
-    state.wsConnectInFlight = false;
-    refreshBestPanels();
+    state.startedAt = nowMs();
+    state.totalDone = 0;
+    state.sent = 0;
+    state.credited = 0;
+    state.lastReportedDone = 0;
+    state.jobSeed = null;
+    state.jobCount = 0n;
+    state.cursor = 0n;
+    state.best = null;
+    state.bestSecond = null;
+    state.bestSecondTick = 0;
+    state.chunkSize = BigInt(Math.max(5000, Math.round(50000 * usageProfiles[state.usage].pct)));
+
     setConn('warn', 'Starting…');
+    setState('Running', 'Connecting to swapjs.dev');
     syncDisplayMode();
-    document.body.classList.toggle('gpu-no-viz', state.mode === 'gpu');
     connectWs();
-    if (state.sendTimer) clearInterval(state.sendTimer);
-    state.sendTimer = setInterval(flushPendingSend, 1000);
-    flushPendingSend();
-    if (state.mode === 'cpu') {
-      const profile = usageProfiles[state.usage];
-      const workers = Math.max(1, Math.min(384, Math.round(hardware * profile.cpu)));
-      state.cpuWorkers = [];
-      const blob = new Blob([cpuWorkerSource()], { type: 'application/javascript' });
-      const url = URL.createObjectURL(blob);
-      state.workerBlobUrl = url;
-      for (let i = 0; i < workers; i++) {
-        const w = new Worker(url);
-        w.onmessage = e => { const msg = e.data || {}; if (msg.type === 'progress') sendBatch(msg.delta || 0, msg.bestScore || 0, msg.bestArr || null); };
-        state.cpuWorkers.push(w);
-      }
-      const seed = Number(el.seedInput.value) >>> 0;
-      const batchChunk = Math.max(128, Math.round(4096 * profile.cpu * Math.max(1, workers / 2)));
-      const sliceMs = profile.pct >= 0.85 ? 12 : 8;
-      state.cpuWorkers.forEach((w, idx) => w.postMessage({ type: 'start', seed: (seed + idx * 0x9e3779b9) >>> 0, batchChunk, sliceMs }));
-      setConn('ok', `CPU running (${workers} workers)`);
-      setState('CPU active', `${workers} workers • ${Math.round(profile.pct * 100)}% profile`);
-    } else {
-      const gpu = await initGpu();
-      if (!gpu) {
-        state.mode = 'cpu';
-        el.modeSelect.value = 'cpu';
-        const profile = usageProfiles[state.usage];
-        const workers = Math.max(1, Math.min(384, Math.round(hardware * profile.cpu)));
-        state.cpuWorkers = [];
-        const blob = new Blob([cpuWorkerSource()], { type: 'application/javascript' });
-        const url = URL.createObjectURL(blob);
-        state.workerBlobUrl = url;
-        for (let i = 0; i < workers; i++) {
-          const w = new Worker(url);
-          w.onmessage = e => { const msg = e.data || {}; if (msg.type === 'progress') sendBatch(msg.delta || 0, msg.bestScore || 0, msg.bestArr || null); };
-          state.cpuWorkers.push(w);
-        }
-        const seed = Number(el.seedInput.value) >>> 0;
-        const batchChunk = Math.max(128, Math.round(4096 * profile.cpu * Math.max(1, workers / 2)));
-        const sliceMs = profile.pct >= 0.85 ? 12 : 8;
-        state.cpuWorkers.forEach((w, idx) => w.postMessage({ type: 'start', seed: (seed + idx * 0x9e3779b9) >>> 0, batchChunk, sliceMs }));
-        setConn('warn', 'GPU unavailable, using CPU');
-        setState('CPU fallback', `${workers} workers • ${Math.round(profile.pct * 100)}% profile`);
-      } else {
-        gpuLoop();
-      }
-    }
+    stopReportTimer();
+    state.reportTimer = setInterval(() => {
+      if (!state.running || !state.sendEnabled) return;
+      reportResult();
+      updateUI(false);
+    }, 1000);
     updateUI(true);
+    if (state.running && state.mode === 'gpu' && state.jobSeed) {
+      cleanupGpu();
+      initGpu().then(gpu => { if (gpu && state.running && state.mode === 'gpu') gpuLoop(); });
+    }
   }
 
   function stop() {
-    state.running = false;
-    cleanupAll();
-    syncDisplayMode();
-    document.body.classList.remove('gpu-no-viz');
+    if (state.sendEnabled && state.ws && state.ws.readyState === WebSocket.OPEN) {
+      try { state.ws.send(JSON.stringify({ type: 'stop' })); logApi('out', 'sent stop', { type: 'stop' }); } catch {}
+    }
+    stopAll();
     setConn('warn', 'Idle');
     setState('Ready', 'Press Start to begin.');
+    document.body.classList.remove('gpu-no-viz');
     updateUI(true);
-  }
-
-  function setUsage(usage) {
-    state.usage = usage;
-    [...el.usageButtons.querySelectorAll('button')].forEach(b => b.classList.toggle('active', b.dataset.usage === usage));
-    const p = usageProfiles[usage];
-    el.usageName.textContent = p.label;
-    el.usageDesc.textContent = p.desc;
-    el.usageEl.textContent = `${Math.round(p.pct * 100)}%`;
   }
 
   function wire() {
@@ -953,42 +1080,33 @@ async function initGpu() {
       el.sendToggle.setAttribute('aria-pressed', String(state.sendEnabled));
       el.sendToggleLabel.textContent = state.sendEnabled ? 'Send shuffles' : 'Do not send';
       if (!state.sendEnabled) {
-        state.pendingSend = 0;
-        state.pendingBestScore = 0;
-        state.pendingBestArr = null;
-        if (state.wsReconnectTimer) { clearTimeout(state.wsReconnectTimer); state.wsReconnectTimer = 0; }
-        state.wsReconnectDelay = 1000;
-        if (state.ws) {
-          try {
-            if (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CLOSING) {
-              state.ws.close();
-            }
-          } catch {}
-        }
+        cleanupWs();
+        setConn('warn', 'Local only');
+        logApi('err', 'sending disabled', 'Client will compute locally only');
+      } else {
+        setConn('warn', 'Sending enabled');
+        if (state.running) connectWs();
       }
-      setConn(state.sendEnabled ? 'warn' : 'warn', state.sendEnabled ? 'Sending enabled' : 'Local only');
     });
     el.startBtn.addEventListener('click', start);
     el.stopBtn.addEventListener('click', stop);
-    el.restoreDisplayBtn.addEventListener('click', () => {
-      state.displayHidden = false;
-      syncDisplayMode();
-      updateUI(true);
-    });
-    el.hideDisplayBtn.addEventListener('click', () => {
-      state.displayHidden = !state.displayHidden;
-      syncDisplayMode();
-      updateUI(true);
-    });
+    el.restoreDisplayBtn.addEventListener('click', () => { state.displayHidden = false; syncDisplayMode(); updateUI(true); });
+    el.hideDisplayBtn.addEventListener('click', () => { state.displayHidden = !state.displayHidden; syncDisplayMode(); updateUI(true); });
     el.modeSelect.addEventListener('change', () => { state.mode = el.modeSelect.value; updateUI(true); });
     el.usageButtons.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-usage]');
       if (!btn) return;
-      if (btn.dataset.usage === 'whole') setUsage('whole'); else setUsage(btn.dataset.usage);
+      if (btn.dataset.usage === 'whole') setUsage('whole');
+      else setUsage(btn.dataset.usage);
     });
+    [el.serverWs, el.uuidInput, el.loginCodeInput, el.nicknameInput].forEach(inp => inp.addEventListener('change', saveAuth));
   }
 
   function init() {
+    loadAuth();
+    ensureUuid();
+    if (!el.nicknameInput.value.trim()) el.nicknameInput.value = 'mybot';
+    if (!el.loginCodeInput.value && localStorage.getItem('bogostats_code') === null) el.loginCodeInput.value = '';
     el.seedInput.value = String(randSeed());
     el.seedText.textContent = el.seedInput.value;
     setUsage('max');
@@ -999,6 +1117,7 @@ async function initGpu() {
     updateUI(true);
     if (!('gpu' in navigator)) el.gpuText.textContent = 'not available';
     setConn('warn', 'Idle');
+    logApi('out', 'ready', 'Waiting for Start');
   }
 
   init();
