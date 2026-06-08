@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bogostats contributor</title>
+  <style>
+    :root{
+      --bg:#0b0d10;--panel:#11151b;--panel-2:#0f1318;--text:#e8edf2;--muted:#8d98a6;--line:rgba(255,255,255,.08);--good:#4ca570;--bad:#ea7c58;--accent:#7dd3fc;--shadow:0 18px 40px rgba(0,0,0,.35);--radius:18px;--ease:cubic-bezier(.2,.9,.2,1);--page-font:Roboto,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color-scheme:dark;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;padding:14px;font-family:var(--page-font);background:radial-gradient(1200px 700px at 15% 0%, rgba(125,211,252,.08), transparent 50%),radial-gradient(900px 600px at 90% 10%, rgba(134,239,172,.05), transparent 45%),linear-gradient(180deg,#07090c 0%,var(--bg) 100%);color:var(--text)}
+    .shell{max-width:1180px;margin:0 auto;display:grid;gap:12px}
+    .top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+    h1{margin:0;font-size:clamp(28px,3vw,42px);letter-spacing:-.05em;line-height:1}
+    .brand-orange{color:var(--bad)}
+    .sub{margin:8px 0 0;color:var(--muted);font-size:14px;line-height:1.45;max-width:72ch}
+    .pill-row,.btn-row{display:flex;flex-wrap:wrap;gap:8px}
+    .pill{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:13px;color:var(--muted)}
+    .dot{width:8px;height:8px;border-radius:50%;background:#64748b;box-shadow:0 0 0 4px rgba(100,116,139,.15)}
+    .dot.ok{background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.15)}
+    .dot.warn{background:#f59e0b;box-shadow:0 0 0 4px rgba(245,158,11,.15)}
+    .dot.bad{background:#ef4444;box-shadow:0 0 0 4px rgba(239,68,68,.15)}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,.03),transparent 34%),var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+    .head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 0}
+    .head h2{margin:0;font-size:15px;letter-spacing:.02em;text-transform:uppercase;color:var(--muted);font-weight:700}
+    .body{padding:16px 18px 18px}
+    .grid{display:grid;grid-template-columns:1.3fr .9fr;gap:12px}
+    .stack{display:grid;gap:10px}
+    .field-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    .field{border:1px solid var(--line);background:rgba(255,255,255,.02);border-radius:14px;padding:12px}
+    .field label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:7px}
+    .field input,.field select{width:100%;border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;outline:none}
+    .field input[readonly]{opacity:.95}
+    .field .help{margin-top:7px;color:var(--muted);font-size:12px;line-height:1.4}
+    .usage{display:grid;gap:10px}
+    .usage .current{border:1px solid var(--line);background:rgba(255,255,255,.02);border-radius:14px;padding:12px}
+    .usage .name{font-weight:800;font-size:16px}
+    .usage .desc{color:var(--muted);font-size:12px;line-height:1.45;margin-top:6px}
+    .usage .bar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+    .u-btn{border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:999px;padding:10px 12px;cursor:pointer;font:inherit;font-size:13px}
+    .u-btn.active{border-color:rgba(125,211,252,.7);background:rgba(125,211,252,.12)}
+    .u-btn.whole{border-color:rgba(239,68,68,.65);background:rgba(239,68,68,.12);color:#ffd6d6}
+    .u-btn.whole.active{border-color:rgba(239,68,68,.95);background:rgba(239,68,68,.22)}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .viz-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .viz-card{border:1px solid var(--line);background:rgba(255,255,255,.02);border-radius:14px;padding:12px}
+    .viz-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:8px}
+    .viz-title{font-weight:800;letter-spacing:-.04em}
+    .viz-meta{color:var(--muted);font-size:12px;white-space:nowrap}
+    .array{display:grid;grid-template-columns:repeat(25,minmax(0,1fr));gap:2px;height:96px;align-items:end;overflow:hidden}
+    .bar{position:relative;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center}
+    .fill{width:100%;min-height:6px;border-radius:8px 8px 3px 3px;background:var(--bad);transition:height .16s var(--ease)}
+    .bar.correct .fill{background:var(--good)}
+    .num{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);font-size:10px;line-height:1;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55);pointer-events:none}
+    .array-note{margin-top:6px;color:var(--muted);font-size:11px;line-height:1.3}
+    .btn{border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:14px;padding:10px 14px;cursor:pointer;font:inherit;font-size:13px}
+    .btn.primary{border-color:rgba(125,211,252,.7);background:rgba(125,211,252,.12)}
+    .btn.danger{border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.12)}
+    .toggle{display:inline-flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);border-radius:999px;padding:10px 12px;cursor:pointer;font:inherit;font-size:13px;user-select:none}
+    .toggle .switch{width:42px;height:24px;border-radius:999px;background:rgba(255,255,255,.08);position:relative;flex:0 0 auto;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05)}
+    .toggle .switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--text);transition:transform .2s var(--ease);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+    .toggle.on .switch{background:rgba(34,197,94,.28)}
+    .toggle.on .switch::after{transform:translateX(18px);background:#eaffef}
+    body.display-hidden .shell{display:none}
+    .hidden-overlay{display:none;position:fixed;inset:0;z-index:999;background:#000;color:#fff;align-items:center;justify-content:center;padding:24px}
+    body.display-hidden .hidden-overlay{display:flex}
+    body.gpu-no-viz .viz-grid{display:none !important;}
+    .hidden-overlay .panel{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
+    .hidden-overlay .label{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#9ca3af}
+    .hidden-overlay .value{font-size:clamp(42px,10vw,96px);font-weight:900;letter-spacing:-.06em;line-height:1}
+    .hidden-overlay .restore{margin-top:4px}
+    .stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+    .mini{border:1px solid var(--line);background:rgba(255,255,255,.02);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}
+    .mini .k{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+    .mini .v{font-size:clamp(16px,1.6vw,24px);font-weight:800;letter-spacing:-.05em;line-height:1.1}
+    .mini .s{color:var(--muted);font-size:12px;line-height:1.4}
+    .footer{color:var(--muted);font-size:12px;line-height:1.45;padding:0 2px 8px}
+    @media (max-width:980px){.grid{grid-template-columns:1fr}.field-grid,.stats,.usage .bar,.viz-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media (max-width:640px){body{padding:10px}.field-grid,.stats,.usage .bar,.viz-grid{grid-template-columns:1fr}.top{flex-direction:column}.usage .bar{display:grid}.u-btn{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="top">
+      <div>
+        <h1>bogostats <span class="brand-orange">contributor</span></h1>
+        <div class="sub">Swapjs.dev contributor view. Only the fields needed to connect, send shuffles, and get credit stay on screen.</div>
+      </div>
+      <div class="pill-row">
+        <span class="pill"><span class="dot" id="connDot"></span><span id="connText">Idle</span></span>
+        <span class="pill">GPU: <span id="gpuText">checking…</span></span>
+        <span class="pill">Seed: <span id="seedText">0</span></span>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="head">
+        <h2>contributor</h2>
+        <span class="subtle" id="lastUpdated" style="color:var(--muted);font-size:12px;">Ready</span>
+      </div>
+      <div class="body">
+        <div class="grid">
+          <div class="stack">
+            <div class="field-grid">
+              <div class="field">
+                <label for="serverWs">Server websocket</label>
+                <input id="serverWs" value="wss://bogo.swapjs.dev/ws" required autocomplete="off" />
+                <div class="help">Used to send shuffle batches. Required for crediting.</div>
+              </div>
+              <div class="field">
+                <label for="uuidInput">UUID</label>
+                <input id="uuidInput" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" required autocomplete="off" />
+                <div class="help">Required swapjs.dev credential.</div>
+              </div>
+              <div class="field">
+                <label for="loginCodeInput">Login code</label>
+                <input id="loginCodeInput" placeholder="login code" required autocomplete="off" />
+                <div class="help">Required swapjs.dev credential.</div>
+              </div>
+              <div class="field">
+                <label for="nicknameInput">Nickname</label>
+                <input id="nicknameInput" placeholder="nickname" required autocomplete="off" />
+                <div class="help">Shown with the credited session.</div>
+              </div>
+              <div class="field">
+                <label for="modeSelect">Compute mode</label>
+                <select id="modeSelect">
+                  <option value="cpu">CPU</option>
+                  <option value="gpu">GPU</option>
+                </select>
+                <div class="help">Uses the fastest path the browser can provide.</div>
+              </div>
+              <div class="field">
+                <label for="seedInput">Seed</label>
+                <input id="seedInput" type="number" readonly />
+                <div class="help">Randomized on load.</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Send to swapjs.dev</label>
+              <div class="actions">
+                <button class="toggle on" id="sendToggle" type="button" aria-pressed="true"><span class="switch"></span><span id="sendToggleLabel">Send shuffles</span></button>
+                <button class="toggle" id="hideDisplayBtn" type="button" aria-pressed="false"><span class="switch"></span><span id="hideDisplayLabel">Hide display while computing</span></button>
+                <button class="btn primary" id="startBtn" type="button">Start</button>
+                <button class="btn danger" id="stopBtn" type="button">Stop</button>
+              </div>
+              <div class="help">Turning sending off keeps the compute local. Hidden display mode blacks out the page while running.</div>
+            </div>
+          </div>
+
+          <div class="usage">
+            <div class="current">
+              <div class="name" id="usageName">Max</div>
+              <div class="desc" id="usageDesc">85% of the available device budget.</div>
+            </div>
+            <div class="bar" id="usageButtons">
+              <button class="u-btn" data-usage="tiny" type="button">Tiny</button>
+              <button class="u-btn" data-usage="low" type="button">Low</button>
+              <button class="u-btn" data-usage="medium" type="button">Medium</button>
+              <button class="u-btn" data-usage="high" type="button">High</button>
+              <button class="u-btn active" data-usage="max" type="button">Max</button>
+              <button class="u-btn whole" data-usage="whole" type="button">Whole Device</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stats" style="margin-top:12px;">
+          <div class="mini"><div class="k">Shuffles / sec</div><div class="v" id="rateEl">0</div><div class="s">Current effective speed</div></div>
+          <div class="mini"><div class="k">Session shuffles</div><div class="v" id="sessionEl">0</div><div class="s">Total generated this run</div></div>
+          <div class="mini"><div class="k">Sent</div><div class="v" id="sentEl">0</div><div class="s">Batches sent to the API</div></div>
+          <div class="mini"><div class="k">Credited</div><div class="v" id="creditedEl">0</div><div class="s">Acknowledged or counted locally</div></div>
+          <div class="mini"><div class="k">Usage</div><div class="v" id="usageEl">85%</div><div class="s">Active device profile</div></div>
+          <div class="mini"><div class="k">State</div><div class="v" id="stateEl">Ready</div><div class="s" id="stateSubEl">Press Start to begin.</div></div>
+        </div>
+
+        <div class="viz-grid" style="margin-top:12px;">
+          <div class="viz-card">
+            <div class="viz-head"><div class="viz-title">Best array so far</div><div class="viz-meta" id="bestSessionMeta">Score 0</div></div>
+            <div class="array" id="bestSessionArray"></div>
+            <div class="array-note">Highest-scoring array this session.</div>
+          </div>
+          <div class="viz-card">
+            <div class="viz-head"><div class="viz-title">Best array this second</div><div class="viz-meta" id="bestSecondMeta">Score 0</div></div>
+            <div class="array" id="bestSecondArray"></div>
+            <div class="array-note">Best array found in the current second.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer">swapjs.dev contributor panel. The required connection and credit fields stay visible, while unnecessary compute inputs stay hidden.</div>
+  </div>
+
+  <div class="hidden-overlay" aria-hidden="true">
+    <div class="panel">
+      <div class="label">Display hidden while computing</div>
+      <div class="value" id="hiddenRateEl">0</div>
+      <div class="label">shuffles / sec</div>
+      <div class="value" id="hiddenTotalEl">0</div>
+      <div class="label">shuffles total</div>
+      <button class="btn restore" id="restoreDisplayBtn" type="button">Bring back display & updates</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = {
+    connDot: $('connDot'), connText: $('connText'), gpuText: $('gpuText'), seedText: $('seedText'), lastUpdated: $('lastUpdated'),
+    serverWs: $('serverWs'), uuidInput: $('uuidInput'), loginCodeInput: $('loginCodeInput'), nicknameInput: $('nicknameInput'), modeSelect: $('modeSelect'), seedInput: $('seedInput'),
+    sendToggle: $('sendToggle'), sendToggleLabel: $('sendToggleLabel'), hideDisplayBtn: $('hideDisplayBtn'), hideDisplayLabel: $('hideDisplayLabel'), startBtn: $('startBtn'), stopBtn: $('stopBtn'),
+    bestSessionArray: $('bestSessionArray'), bestSecondArray: $('bestSecondArray'), bestSessionMeta: $('bestSessionMeta'), bestSecondMeta: $('bestSecondMeta'),
+    usageName: $('usageName'), usageDesc: $('usageDesc'), usageButtons: $('usageButtons'), rateEl: $('rateEl'), sessionEl: $('sessionEl'), sentEl: $('sentEl'), creditedEl: $('creditedEl'), usageEl: $('usageEl'), stateEl: $('stateEl'), stateSubEl: $('stateSubEl'),
+    hiddenRateEl: $('hiddenRateEl'), hiddenTotalEl: $('hiddenTotalEl'), restoreDisplayBtn: $('restoreDisplayBtn')
+  };
+
+  const hardware = Math.max(1, navigator.hardwareConcurrency || 4);
+  const usageProfiles = {
+    tiny: { label: 'Tiny', pct: 0.10, cpu: 0.10, gpu: 0.10, desc: 'Bare minimum background load.' },
+    low: { label: 'Low', pct: 0.25, cpu: 0.25, gpu: 0.25, desc: 'Light concurrency for quiet use.' },
+    medium: { label: 'Medium', pct: 0.50, cpu: 0.50, gpu: 0.50, desc: 'Balanced throughput and responsiveness.' },
+    high: { label: 'High', pct: 0.70, cpu: 0.70, gpu: 0.70, desc: 'Aggressive but still safer.' },
+    max: { label: 'Max', pct: 0.85, cpu: 0.85, gpu: 0.85, desc: 'Highest normal profile at 85%.' },
+    whole: { label: 'Whole Device', pct: 1.00, cpu: 1.00, gpu: 1.00, desc: 'True full-device mode.' }
+  };
+
+  const state = {
+    running: false,
+    sendEnabled: true,
+    displayHidden: false,
+    mode: 'cpu',
+    usage: 'max',
+    total: 0,
+    sent: 0,
+    credited: 0,
+    rate: 0,
+    bestSession: { score: 0, arr: [] },
+    bestSecond: { score: 0, arr: [] },
+    currentSecond: null,
+    ws: null,
+    wsConnected: false,
+    cpuWorkers: [],
+    workerBlobUrl: null,
+    gpu: null,
+    gpuBusy: false,
+    gpuUiTimer: 0,
+    uiTimer: 0,
+    sendTimer: 0,
+    wsReconnectTimer: 0,
+    wsReconnectDelay: 1000,
+    wsConnectInFlight: false,
+    pendingSend: 0,
+    pendingBestScore: 0,
+    pendingBestArr: null,
+    uiTick: 0,
+    batchTarget: 25000,
+    gpuBurstLimit: 4,
+    startedAt: performance.now(),
+    lastProgressAt: performance.now(),
+  };
+
+  function randSeed() { return (Math.floor(Math.random() * 0xffffffff) >>> 0); }
+  function fmt(n) { return Number(n || 0).toLocaleString(); }
+  function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+
+  function splitmix32(seed) {
+    let x = seed >>> 0;
+    return function() {
+      x = (x + 0x9e3779b9) >>> 0;
+      let z = x;
+      z = (z ^ (z >>> 16)) >>> 0;
+      z = Math.imul(z, 0x85ebca6b) >>> 0;
+      z = (z ^ (z >>> 13)) >>> 0;
+      z = Math.imul(z, 0xc2b2ae35) >>> 0;
+      return (z ^ (z >>> 16)) >>> 0;
+    };
+  }
+
+  function xoshiro128pp(seed) {
+    const sm = splitmix32(seed);
+    let s0 = sm(), s1 = sm(), s2 = sm(), s3 = sm();
+    if ((s0 | s1 | s2 | s3) === 0) s0 = 1;
+    const rotl = (x, k) => ((x << k) | (x >>> (32 - k))) >>> 0;
+    return function() {
+      const result = (rotl((s0 + s3) >>> 0, 7) + s0) >>> 0;
+      const t = (s1 << 9) >>> 0;
+      s2 ^= s0; s3 ^= s1; s1 ^= s2; s0 ^= s3;
+      s2 ^= t;
+      s3 = rotl(s3, 11);
+      return result >>> 0;
+    };
+  }
+
+  function fisherYates(arr, rand) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = rand() % (i + 1);
+      const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+  }
+
+  function setConn(kind, text) {
+    el.connDot.className = `dot ${kind || ''}`.trim();
+    el.connText.textContent = text;
+  }
+
+  function setState(title, sub) {
+    el.stateEl.textContent = title;
+    el.stateSubEl.textContent = sub;
+  }
+
+  function syncDisplayMode() {
+    const active = state.running && state.displayHidden;
+    document.body.classList.toggle('display-hidden', active);
+    document.body.classList.toggle('gpu-no-viz', state.running && state.mode === 'gpu');
+    el.hideDisplayBtn.classList.toggle('on', state.displayHidden);
+    el.hideDisplayBtn.setAttribute('aria-pressed', String(state.displayHidden));
+    el.hideDisplayLabel.textContent = state.displayHidden ? 'Restore display & updates' : 'Hide display while computing';
+    if (el.restoreDisplayBtn) {
+      el.restoreDisplayBtn.disabled = !active;
+      el.restoreDisplayBtn.textContent = state.displayHidden ? 'Restore display & updates' : 'Bring back display & updates';
+    }
+  }
+
+  function scoreArray(arr) {
+    let score = 0;
+    for (let i = 0; i < arr.length; i++) if (arr[i] === i + 1) score++;
+    return score;
+  }
+
+  function renderArray(container, arr) {
+    const list = Array.isArray(arr) && arr.length ? arr : Array.from({ length: 25 }, (_, i) => i + 1);
+    container.innerHTML = '';
+    for (let i = 0; i < 25; i++) {
+      const value = list[i] ?? (i + 1);
+      const bar = document.createElement('div');
+      bar.className = 'bar' + (value === i + 1 ? ' correct' : '');
+      const fill = document.createElement('div');
+      fill.className = 'fill';
+      fill.style.height = `${Math.max(10, Math.min(100, ((value || 1) / 25) * 100))}%`;
+      const num = document.createElement('div');
+      num.className = 'num';
+      num.textContent = String(value);
+      bar.appendChild(fill);
+      bar.appendChild(num);
+      container.appendChild(bar);
+    }
+  }
+  function syncBestSecondWindow(now = performance.now()) {
+    const currentSecond = Math.floor((now - state.startedAt) / 1000);
+    if (state.currentSecond !== currentSecond) {
+      state.currentSecond = currentSecond;
+      state.bestSecond = { score: 0, arr: [] };
+      return true;
+    }
+    return false;
+  }
+
+  function updateBestVisuals(score, arr) {
+    if (state.mode === 'gpu' || !Array.isArray(arr) || !arr.length) return false;
+    syncBestSecondWindow();
+    let changed = false;
+    if (score >= state.bestSession.score) {
+      state.bestSession = { score, arr: arr.slice() };
+      changed = true;
+    }
+    if (score >= state.bestSecond.score) {
+      state.bestSecond = { score, arr: arr.slice() };
+      changed = true;
+    }
+    if (changed) refreshBestPanels();
+    return changed;
+  }
+
+  function refreshBestPanels() {
+    if (state.mode === 'gpu') return;
+    el.bestSessionMeta.textContent = `Score ${state.bestSession.score}`;
+    el.bestSecondMeta.textContent = `Score ${state.bestSecond.score}`;
+    renderArray(el.bestSessionArray, state.bestSession.arr);
+    renderArray(el.bestSecondArray, state.bestSecond.arr);
+  }
+  function updateUI(force = false) {
+    const now = performance.now();
+    const secondChanged = syncBestSecondWindow(now);
+    if (!force && now - state.uiTick < (state.displayHidden ? 250 : 100) && !secondChanged) return;
+    state.uiTick = now;
+    const sec = Math.max(0.001, (now - state.startedAt) / 1000);
+    state.rate = state.total / sec;
+    document.body.classList.toggle('gpu-no-viz', state.running && state.mode === 'gpu');
+    if (state.running && state.displayHidden) {
+      document.body.classList.add('display-hidden');
+      el.hiddenRateEl.textContent = fmt(Math.round(state.rate));
+      el.hiddenTotalEl.textContent = fmt(state.total);
+      return;
+    }
+    document.body.classList.remove('display-hidden');
+    el.rateEl.textContent = fmt(Math.round(state.rate));
+    el.sessionEl.textContent = fmt(state.total);
+    el.sentEl.textContent = fmt(state.sent);
+    el.creditedEl.textContent = fmt(state.credited);
+    el.usageEl.textContent = `${Math.round(usageProfiles[state.usage].pct * 100)}%`;
+    el.lastUpdated.textContent = new Date().toLocaleTimeString();
+    el.gpuText.textContent = ('gpu' in navigator) ? 'WebGPU available' : 'not available';
+    el.seedText.textContent = el.seedInput.value;
+    if (state.mode !== 'gpu') refreshBestPanels();
+    if (state.running) {
+      const elapsed = Math.max(1, Math.round((now - state.startedAt) / 1000));
+      setState('Running', `${fmt(state.rate)} shuffles/sec • ${elapsed}s elapsed`);
+    }
+  }
+
+  function cleanupCpu() {
+    for (const w of state.cpuWorkers) {
+      try { w.terminate(); } catch {}
+    }
+    state.cpuWorkers = [];
+    if (state.workerBlobUrl) {
+      try { URL.revokeObjectURL(state.workerBlobUrl); } catch {}
+      state.workerBlobUrl = null;
+    }
+  }
+
+  function cleanupGpu() {
+    if (state.gpuUiTimer) {
+      clearInterval(state.gpuUiTimer);
+      state.gpuUiTimer = 0;
+    }
+    state.gpu = null;
+    state.gpuBusy = false;
+  }
+
+  function scheduleWsReconnect() {
+    if (!state.running || !state.sendEnabled) return;
+    if (state.wsReconnectTimer) return;
+    const delay = Math.max(250, Math.min(5000, state.wsReconnectDelay | 0));
+    state.wsReconnectTimer = setTimeout(() => {
+      state.wsReconnectTimer = 0;
+      if (!state.running || !state.sendEnabled) return;
+      connectWs();
+      state.wsReconnectDelay = Math.min(5000, (state.wsReconnectDelay || 1000) * 2);
+    }, delay);
+  }
+
+  function cleanupAll() {
+    cleanupCpu();
+    cleanupGpu();
+    if (state.sendTimer) {
+      clearInterval(state.sendTimer);
+      state.sendTimer = 0;
+    }
+    if (state.wsReconnectTimer) {
+      clearTimeout(state.wsReconnectTimer);
+      state.wsReconnectTimer = 0;
+    }
+    state.wsConnectInFlight = false;
+    state.wsReconnectDelay = 1000;
+    if (state.ws) {
+      try {
+        if (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CLOSING) {
+          state.ws.close();
+        }
+      } catch {}
+      state.ws = null;
+    }
+  }
+
+  function flushPendingSend() {
+    if (!state.sendEnabled) return;
+    const delta = state.pendingSend | 0;
+    if (!delta) return;
+
+    if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+      scheduleWsReconnect();
+      return;
+    }
+
+    const bestScore = state.pendingBestScore | 0;
+    const bestArr = Array.isArray(state.pendingBestArr) ? state.pendingBestArr.slice() : null;
+
+    state.pendingSend = 0;
+    state.pendingBestScore = 0;
+    state.pendingBestArr = null;
+
+    try {
+      state.ws.send(JSON.stringify({
+        type: 'shuffles',
+        uuid: el.uuidInput.value.trim(),
+        loginCode: el.loginCodeInput.value.trim(),
+        nickname: el.nicknameInput.value.trim(),
+        count: delta,
+        bestScore,
+        score: bestScore,
+        seed: Number(el.seedInput.value) >>> 0,
+        mode: state.mode,
+        api: state.mode === 'gpu' ? 'webgpu' : 'cpu',
+        bestArr
+      }));
+      state.sent += delta;
+      state.credited += delta;
+    } catch {
+      state.pendingSend += delta;
+      if (bestScore >= state.pendingBestScore) {
+        state.pendingBestScore = bestScore;
+        state.pendingBestArr = bestArr;
+      }
+      scheduleWsReconnect();
+    }
+  }
+
+  function sendBatch(delta, bestScore = 0, bestArr = null) {
+    state.total += delta;
+    if (state.mode !== 'gpu' && bestArr && bestArr.length) updateBestVisuals(bestScore, bestArr);
+    if (state.sendEnabled) {
+      state.pendingSend += delta;
+      if (bestScore >= state.pendingBestScore) {
+        state.pendingBestScore = bestScore;
+        state.pendingBestArr = Array.isArray(bestArr) ? bestArr.slice() : null;
+      }
+    }
+    if (state.mode !== 'gpu') updateUI();
+  }
+
+  function cpuWorkerSource() {
+    return `
+      function splitmix32(seed){
+        let x = seed >>> 0;
+        return function(){
+          x = (x + 0x9e3779b9) >>> 0;
+          let z = x;
+          z = (z ^ (z >>> 16)) >>> 0;
+          z = Math.imul(z, 0x85ebca6b) >>> 0;
+          z = (z ^ (z >>> 13)) >>> 0;
+          z = Math.imul(z, 0xc2b2ae35) >>> 0;
+          return (z ^ (z >>> 16)) >>> 0;
+        };
+      }
+      function xoshiro128pp(seed) {
+        const sm = splitmix32(seed);
+        let s0 = sm(), s1 = sm(), s2 = sm(), s3 = sm();
+        if ((s0 | s1 | s2 | s3) === 0) s0 = 1;
+        const rotl = (x, k) => ((x << k) | (x >>> (32 - k))) >>> 0;
+        return function() {
+          const result = (rotl((s0 + s3) >>> 0, 7) + s0) >>> 0;
+          const t = (s1 << 9) >>> 0;
+          s2 ^= s0; s3 ^= s1; s1 ^= s2; s0 ^= s3;
+          s2 ^= t;
+          s3 = rotl(s3, 11);
+          return result >>> 0;
+        };
+      }
+      function shuffle25(arr, rand) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = rand() % (i + 1);
+          const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+        }
+      }
+      function scoreArray(arr) {
+        let score = 0;
+        for (let i = 0; i < arr.length; i++) if (arr[i] === i + 1) score++;
+        return score;
+      }
+      let running = false;
+      let seed = 1;
+      let batchChunk = 512;
+      let sliceMs = 10;
+      onmessage = (e) => {
+        const msg = e.data || {};
+        if (msg.type === 'start') {
+          running = true;
+          seed = (msg.seed >>> 0) || 1;
+          batchChunk = Math.max(64, msg.batchChunk | 0);
+          sliceMs = Math.max(4, msg.sliceMs | 0);
+          loop();
+        } else if (msg.type === 'stop') {
+          running = false;
+        }
+      };
+      function loop() {
+        if (!running) return;
+        const base = new Uint32Array(25);
+        for (let i = 0; i < 25; i++) base[i] = i + 1;
+        const rand = xoshiro128pp(seed ^ ((Math.random() * 0xffffffff) >>> 0));
+        const deadline = performance.now() + sliceMs;
+        let did = 0;
+        let bestScore = -1;
+        let bestArr = null;
+        while (running && performance.now() < deadline && did < batchChunk) {
+          const arr = base.slice();
+          shuffle25(arr, rand);
+          const score = scoreArray(arr);
+          if (score > bestScore) {
+            bestScore = score;
+            bestArr = Array.from(arr);
+          }
+          did++;
+        }
+        postMessage({ type: 'progress', delta: did, bestScore: bestScore < 0 ? 0 : bestScore, bestArr });
+        setTimeout(loop, 0);
+      }
+    `;
+  }
+
+  function createCpuWorkers(count) {
+    cleanupCpu();
+    const blob = new Blob([cpuWorkerSource()], { type: 'application/javascript' });
+    const url = URL.createObjectURL(blob);
+    state.workerBlobUrl = url;
+    for (let i = 0; i < count; i++) {
+      const w = new Worker(url);
+      w.onmessage = e => {
+        const msg = e.data || {};
+        if (msg.type === 'progress') sendBatch(msg.delta || 0, msg.bestScore || 0, msg.bestArr || null);
+      };
+      state.cpuWorkers.push(w);
+    }
+  }
+
+  function cpuStart() {
+    const profile = usageProfiles[state.usage];
+    const workers = Math.max(1, Math.min(384, Math.round(hardware * profile.cpu)));
+    const batchChunk = Math.max(128, Math.round(4096 * profile.cpu * Math.max(1, workers / 2)));
+    const sliceMs = profile.pct >= 0.85 ? 12 : 8;
+    createCpuWorkers(workers);
+    const seed = Number(el.seedInput.value) >>> 0;
+    state.cpuWorkers.forEach((w, idx) => w.postMessage({ type: 'start', seed: (seed + idx * 0x9e3779b9) >>> 0, batchChunk, sliceMs }));
+    setConn('ok', `CPU running (${workers} workers)`);
+    setState('CPU active', `${workers} workers • ${Math.round(profile.pct * 100)}% profile`);
+  }
+
+  
+async function initGpu() {
+    if (!('gpu' in navigator)) return null;
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) return null;
+    const device = await adapter.requestDevice();
+    const wgSize = Math.min(256, device.limits.maxComputeInvocationsPerWorkgroup || 256);
+    const profile = usageProfiles[state.usage];
+    const laneCount = Math.min(65536, Math.max(8192, Math.floor(wgSize * 256 * profile.gpu)));
+
+    const states = new Uint32Array(laneCount * 4);
+    const sm = splitmix32((Number(el.seedInput.value) >>> 0) || 1);
+    for (let lane = 0; lane < laneCount; lane++) {
+      const sb = lane * 4;
+      states[sb + 0] = sm();
+      states[sb + 1] = sm();
+      states[sb + 2] = sm();
+      states[sb + 3] = sm();
+    }
+
+    const stateBuffer = device.createBuffer({
+      size: laneCount * 4 * 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+    });
+    const paramsBuffer = device.createBuffer({
+      size: 16,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+    });
+    device.queue.writeBuffer(stateBuffer, 0, states);
+
+    const shader = `
+      struct Params { laneCount: u32, shufflesPerLane: u32, _pad0: u32, _pad1: u32, };
+      @group(0) @binding(0) var<storage, read_write> states: array<u32>;
+      @group(0) @binding(1) var<uniform> params: Params;
+      fn rotl(x: u32, k: u32) -> u32 { return (x << k) | (x >> (32u - k)); }
+      fn next_xoshiro(s0: ptr<function, u32>, s1: ptr<function, u32>, s2: ptr<function, u32>, s3: ptr<function, u32>) -> u32 {
+        let result = rotl((*s0 + *s3), 7u) + *s0;
+        let t = *s1 << 9u;
+        var a = *s0; var b = *s1; var c = *s2; var d = *s3;
+        c = c ^ a; d = d ^ b; b = b ^ c; a = a ^ d; c = c ^ t; d = rotl(d, 11u);
+        *s0 = a; *s1 = b; *s2 = c; *s3 = d;
+        return result;
+      }
+      @compute @workgroup_size(${wgSize})
+      fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+        let lane = gid.x;
+        if (lane >= params.laneCount) { return; }
+        let stateBase = lane * 4u;
+        var s0 = states[stateBase + 0u];
+        var s1 = states[stateBase + 1u];
+        var s2 = states[stateBase + 2u];
+        var s3 = states[stateBase + 3u];
+        var shuffleIndex: u32 = 0u;
+        loop {
+          if (shuffleIndex >= params.shufflesPerLane) { break; }
+          var working: array<u32, 25>;
+          for (var k: u32 = 0u; k < 25u; k = k + 1u) {
+            working[k] = k + 1u;
+          }
+          var i: u32 = 24u;
+          loop {
+            if (i == 0u) { break; }
+            let r = next_xoshiro(&s0, &s1, &s2, &s3);
+            let j = r % (i + 1u);
+            let tmp = working[i];
+            working[i] = working[j];
+            working[j] = tmp;
+            i = i - 1u;
+          }
+          shuffleIndex = shuffleIndex + 1u;
+        }
+        states[stateBase + 0u] = s0;
+        states[stateBase + 1u] = s1;
+        states[stateBase + 2u] = s2;
+        states[stateBase + 3u] = s3;
+      }
+    `;
+
+    const pipeline = device.createComputePipeline({
+      layout: 'auto',
+      compute: { module: device.createShaderModule({ code: shader }), entryPoint: 'main' }
+    });
+    const bindGroup = device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: stateBuffer } },
+        { binding: 1, resource: { buffer: paramsBuffer } },
+      ]
+    });
+
+    state.gpu = {
+      device,
+      laneCount,
+      wgSize,
+      stateBuffer,
+      paramsBuffer,
+      pipeline,
+      bindGroup,
+      workgroupCount: Math.ceil(laneCount / wgSize),
+      shufflesPerLane: 8,
+      pendingDelta: 0,
+      lastFlush: performance.now(),
+      lastUiUpdate: performance.now(),
+      flushInterval: 250,
+    };
+    const lanes = laneCount;
+    setConn('ok', `GPU running (${lanes} lanes)`);
+    setState('GPU active', `${lanes} lanes • ${Math.round(profile.pct * 100)}% profile`);
+    return state.gpu;
+  }
+
+  async function gpuLoop() {
+    if (!state.gpu || !state.running) return;
+    const profile = usageProfiles[state.usage];
+    const batchTarget = Math.max(1, Math.round(25000 * profile.gpu));
+    const shufflesPerLane = Math.max(16, Math.min(512, Math.ceil(batchTarget / Math.max(1, state.gpu.laneCount / 8))));
+    state.gpu.shufflesPerLane = shufflesPerLane;
+    const totalPerDispatch = state.gpu.laneCount * shufflesPerLane;
+    const params = new Uint32Array([state.gpu.laneCount, shufflesPerLane, 0, 0]);
+    if (state.gpuUiTimer) clearInterval(state.gpuUiTimer);
+    state.gpuUiTimer = setInterval(() => {
+      if (!state.running || state.mode !== 'gpu' || !state.gpu) return;
+      updateUI(false);
+    }, 200);
+
+    const flush = () => {
+      if (!state.gpu || !state.running || state.mode !== 'gpu') return;
+      if (state.gpu.pendingDelta > 0) {
+        const delta = state.gpu.pendingDelta;
+        state.gpu.pendingDelta = 0;
+        state.gpu.lastFlush = performance.now();
+        state.total += delta;
+        if (state.sendEnabled) {
+          state.pendingSend += delta;
+        }
+        updateUI(false);
+      }
+    };
+
+    const pump = () => {
+      if (!state.running || state.mode !== 'gpu' || !state.gpu) return;
+      state.gpu.device.queue.writeBuffer(state.gpu.paramsBuffer, 0, params);
+      const encoder = state.gpu.device.createCommandEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(state.gpu.pipeline);
+      pass.setBindGroup(0, state.gpu.bindGroup);
+      pass.dispatchWorkgroups(state.gpu.workgroupCount);
+      pass.end();
+      state.gpu.device.queue.submit([encoder.finish()]);
+      state.gpu.pendingDelta += totalPerDispatch;
+      const now = performance.now();
+      if (now - state.gpu.lastFlush >= state.gpu.flushInterval) flush();
+      setTimeout(pump, 0);
+    };
+
+    pump();
+  }
+
+  function connectWs() {
+    if (!state.sendEnabled || !state.running) return;
+    const url = el.serverWs.value.trim();
+    if (!url) return;
+
+    if (state.wsConnectInFlight) return;
+    if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+
+    state.wsConnectInFlight = true;
+    try {
+      if (state.ws) {
+        try {
+          if (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CLOSING) {
+            state.ws.close();
+          }
+        } catch {}
+      }
+      const ws = new WebSocket(url);
+      state.ws = ws;
+      setConn('warn', 'Connecting…');
+
+      ws.onopen = () => {
+        state.wsConnectInFlight = false;
+        state.wsConnected = true;
+        state.wsReconnectDelay = 1000;
+        setConn('ok', 'Connected');
+        setState('Running', 'Connected to swapjs.dev');
+        flushPendingSend();
+      };
+
+      ws.onclose = () => {
+        state.wsConnectInFlight = false;
+        state.wsConnected = false;
+        if (state.ws === ws) state.ws = null;
+        setConn('warn', 'Disconnected');
+        scheduleWsReconnect();
+      };
+
+      ws.onerror = () => {
+        state.wsConnectInFlight = false;
+        state.wsConnected = false;
+        setConn('bad', 'Websocket error');
+        scheduleWsReconnect();
+      };
+
+      ws.onmessage = () => {
+        state.credited = Math.max(state.credited, state.sent);
+        if (state.mode !== 'gpu') updateUI(true);
+      };
+    } catch {
+      state.wsConnectInFlight = false;
+      state.wsConnected = false;
+      setConn('bad', 'Websocket failed');
+      scheduleWsReconnect();
+    }
+  }
+
+  async function start() {
+    const serverWs = el.serverWs.value.trim();
+    const uuid = el.uuidInput.value.trim();
+    const loginCode = el.loginCodeInput.value.trim();
+    const nickname = el.nicknameInput.value.trim();
+    if (state.sendEnabled) {
+      if (!serverWs || !uuid || !loginCode || !nickname) {
+        alert('Enter the required swapjs.dev credentials first: server websocket, UUID, login code, and nickname.');
+        return;
+      }
+      try { new URL(serverWs); } catch {
+        alert('The server websocket must be a valid URL.');
+        return;
+      }
+    }
+    if (state.usage === 'whole') {
+      const ok = confirm('Whole Device uses 100% of the available resources and may make the browser or computer temporarily unresponsive. Continue?');
+      if (!ok) return;
+    }
+    cleanupAll();
+    state.running = true;
+    state.total = 0; state.sent = 0; state.credited = 0; state.startedAt = performance.now();
+    state.rate = 0;
+    state.currentSecond = Math.floor((performance.now() - state.startedAt) / 1000);
+    state.wsReconnectDelay = 1000;
+    state.wsConnectInFlight = false;
+    refreshBestPanels();
+    setConn('warn', 'Starting…');
+    syncDisplayMode();
+    document.body.classList.toggle('gpu-no-viz', state.mode === 'gpu');
+    connectWs();
+    if (state.sendTimer) clearInterval(state.sendTimer);
+    state.sendTimer = setInterval(flushPendingSend, 1000);
+    flushPendingSend();
+    if (state.mode === 'cpu') {
+      const profile = usageProfiles[state.usage];
+      const workers = Math.max(1, Math.min(384, Math.round(hardware * profile.cpu)));
+      state.cpuWorkers = [];
+      const blob = new Blob([cpuWorkerSource()], { type: 'application/javascript' });
+      const url = URL.createObjectURL(blob);
+      state.workerBlobUrl = url;
+      for (let i = 0; i < workers; i++) {
+        const w = new Worker(url);
+        w.onmessage = e => { const msg = e.data || {}; if (msg.type === 'progress') sendBatch(msg.delta || 0, msg.bestScore || 0, msg.bestArr || null); };
+        state.cpuWorkers.push(w);
+      }
+      const seed = Number(el.seedInput.value) >>> 0;
+      const batchChunk = Math.max(128, Math.round(4096 * profile.cpu * Math.max(1, workers / 2)));
+      const sliceMs = profile.pct >= 0.85 ? 12 : 8;
+      state.cpuWorkers.forEach((w, idx) => w.postMessage({ type: 'start', seed: (seed + idx * 0x9e3779b9) >>> 0, batchChunk, sliceMs }));
+      setConn('ok', `CPU running (${workers} workers)`);
+      setState('CPU active', `${workers} workers • ${Math.round(profile.pct * 100)}% profile`);
+    } else {
+      const gpu = await initGpu();
+      if (!gpu) {
+        state.mode = 'cpu';
+        el.modeSelect.value = 'cpu';
+        const profile = usageProfiles[state.usage];
+        const workers = Math.max(1, Math.min(384, Math.round(hardware * profile.cpu)));
+        state.cpuWorkers = [];
+        const blob = new Blob([cpuWorkerSource()], { type: 'application/javascript' });
+        const url = URL.createObjectURL(blob);
+        state.workerBlobUrl = url;
+        for (let i = 0; i < workers; i++) {
+          const w = new Worker(url);
+          w.onmessage = e => { const msg = e.data || {}; if (msg.type === 'progress') sendBatch(msg.delta || 0, msg.bestScore || 0, msg.bestArr || null); };
+          state.cpuWorkers.push(w);
+        }
+        const seed = Number(el.seedInput.value) >>> 0;
+        const batchChunk = Math.max(128, Math.round(4096 * profile.cpu * Math.max(1, workers / 2)));
+        const sliceMs = profile.pct >= 0.85 ? 12 : 8;
+        state.cpuWorkers.forEach((w, idx) => w.postMessage({ type: 'start', seed: (seed + idx * 0x9e3779b9) >>> 0, batchChunk, sliceMs }));
+        setConn('warn', 'GPU unavailable, using CPU');
+        setState('CPU fallback', `${workers} workers • ${Math.round(profile.pct * 100)}% profile`);
+      } else {
+        gpuLoop();
+      }
+    }
+    updateUI(true);
+  }
+
+  function stop() {
+    state.running = false;
+    cleanupAll();
+    syncDisplayMode();
+    document.body.classList.remove('gpu-no-viz');
+    setConn('warn', 'Idle');
+    setState('Ready', 'Press Start to begin.');
+    updateUI(true);
+  }
+
+  function setUsage(usage) {
+    state.usage = usage;
+    [...el.usageButtons.querySelectorAll('button')].forEach(b => b.classList.toggle('active', b.dataset.usage === usage));
+    const p = usageProfiles[usage];
+    el.usageName.textContent = p.label;
+    el.usageDesc.textContent = p.desc;
+    el.usageEl.textContent = `${Math.round(p.pct * 100)}%`;
+  }
+
+  function wire() {
+    el.sendToggle.addEventListener('click', () => {
+      state.sendEnabled = !state.sendEnabled;
+      el.sendToggle.classList.toggle('on', state.sendEnabled);
+      el.sendToggle.setAttribute('aria-pressed', String(state.sendEnabled));
+      el.sendToggleLabel.textContent = state.sendEnabled ? 'Send shuffles' : 'Do not send';
+      if (!state.sendEnabled) {
+        state.pendingSend = 0;
+        state.pendingBestScore = 0;
+        state.pendingBestArr = null;
+        if (state.wsReconnectTimer) { clearTimeout(state.wsReconnectTimer); state.wsReconnectTimer = 0; }
+        state.wsReconnectDelay = 1000;
+        if (state.ws) {
+          try {
+            if (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CLOSING) {
+              state.ws.close();
+            }
+          } catch {}
+        }
+      }
+      setConn(state.sendEnabled ? 'warn' : 'warn', state.sendEnabled ? 'Sending enabled' : 'Local only');
+    });
+    el.startBtn.addEventListener('click', start);
+    el.stopBtn.addEventListener('click', stop);
+    el.restoreDisplayBtn.addEventListener('click', () => {
+      state.displayHidden = false;
+      syncDisplayMode();
+      updateUI(true);
+    });
+    el.hideDisplayBtn.addEventListener('click', () => {
+      state.displayHidden = !state.displayHidden;
+      syncDisplayMode();
+      updateUI(true);
+    });
+    el.modeSelect.addEventListener('change', () => { state.mode = el.modeSelect.value; updateUI(true); });
+    el.usageButtons.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-usage]');
+      if (!btn) return;
+      if (btn.dataset.usage === 'whole') setUsage('whole'); else setUsage(btn.dataset.usage);
+    });
+  }
+
+  function init() {
+    el.seedInput.value = String(randSeed());
+    el.seedText.textContent = el.seedInput.value;
+    setUsage('max');
+    renderArray(el.bestSessionArray, []);
+    renderArray(el.bestSecondArray, []);
+    syncDisplayMode();
+    wire();
+    updateUI(true);
+    if (!('gpu' in navigator)) el.gpuText.textContent = 'not available';
+    setConn('warn', 'Idle');
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
